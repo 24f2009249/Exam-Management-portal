@@ -2,7 +2,7 @@ from flask import Flask,jsonify,request,Blueprint,session
 import sqlite3
 from werkzeug.security import generate_password_hash,check_password_hash
 import json
-
+from database import exam_database
 
 app = Flask(__name__)
 app.secret_key = "Gaurav-8318970873"
@@ -27,7 +27,6 @@ app.config.update(
     SESSION_COOKIE_SAMESITE="Lax"
 )
 
-# CORS configuration for Vue frontend
 @app.after_request
 def add_cors_headers(response):
     response.headers["Access-Control-Allow-Origin"] = "http://localhost:8080"
@@ -153,9 +152,6 @@ def student_login():
     finally:
         if conn is not None:
             conn.close()
-
-
-
 
 @app.post('/api/examiner_register')
 def register_examiner():
@@ -322,5 +318,6 @@ app.register_blueprint(student_Bp, url_prefix="/api/student")
 from examiner import examiner_Bp
 app.register_blueprint(examiner_Bp, url_prefix="/api/examiner")
 
-if __name__ =='__main__':
+if __name__ == "__main__":
+    exam_database()
     app.run(debug=True)
