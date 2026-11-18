@@ -6,59 +6,17 @@ from werkzeug.security import generate_password_hash
 def get_dbconnection():
     backend_folder = os.path.dirname(os.path.abspath(__file__))
     database_path = os.path.join(backend_folder, "Examportal_database.db")
-
     conn = sqlite3.connect(database_path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
 
     return conn
 
-
-
 def exam_database():
     """CREATE the Examination database with the users Table."""
     conn = get_dbconnection()
     cursor = conn.cursor()
-    cursor.execute("PRAGMA table_info(examination_slots)")
-    # Check examination_slots columns
-    columns = [
-        column[1]
-        for column in cursor.execute(
-            "PRAGMA table_info(examination_slots)"
-        ).fetchall()
-    ]
-
-    # Add seats_left
-    if "seats_left" not in columns:
-        cursor.execute("""
-            ALTER TABLE examination_slots
-            ADD COLUMN seats_left INTEGER NOT NULL DEFAULT 0
-        """)
-        conn.commit()
-        print("seats_left column added successfully")
-    else:
-        print("seats_left column already exists")
-
-    # Check examination_slots columns again
-    columns = [
-        column[1]
-        for column in cursor.execute(
-            "PRAGMA table_info(examination_slots)"
-        ).fetchall()
-    ]
-
-    # Add created_by
-    if "created_by" not in columns:
-        cursor.execute("""
-            ALTER TABLE examination_slots
-            ADD COLUMN created_by INTEGER
-            REFERENCES all_users(id)
-        """)
-        conn.commit()
-        print("created_by column added successfully")
-    else:
-        print("created_by column already exists")
-
+    
     cursor.execute("""CREATE TABLE IF NOT EXISTS all_users(
                 id INTEGER PRIMARY KEY,
                 full_name TEXT NOT NULL,
@@ -73,9 +31,8 @@ def exam_database():
                 )""")
     #creating admin as it is presuser
     existing_admin = cursor.execute(
-    "SELECT 1 FROM all_users WHERE email=?",
-    ("examadmin@gmail.com",)
-    ).fetchone()
+        "SELECT 1 FROM all_users WHERE email=?",
+        ("24f2009249@ds.study.iitm.ac.in",)).fetchone()
 
     if existing_admin is None:
         admin_password = generate_password_hash('admin123')
@@ -84,8 +41,8 @@ def exam_database():
             INSERT INTO all_users(full_name,email,password_hash,role)
             VALUES(?,?,?,?)
         """, (
-            "Portal admin",
-            "examadmin@gmail.com",
+            "Admin Portal",
+            "24f2009249@ds.study.iitm.ac.in",
             admin_password,
             "admin"
         ))
@@ -120,6 +77,7 @@ def exam_database():
                 created_by INTEGER,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 updated_by DATETIME,
+                passing_percentage REAL NOT NULL DEFAULT 40,
                    
                 FOREIGN KEY (course_id) REFERENCES courses(id),
                 FOREIGN KEY (created_by) REFERENCES all_users(id)
@@ -151,6 +109,8 @@ def exam_database():
                         CHECK (status IN ('Available','Full','Completed','Cancelled')),
                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                    updated_at DATETIME,
+                   seats_left INTEGER NOT NULL DEFAULT 0,
+                   created_by INTEGER,
 
                    FOREIGN KEY (examination_id) REFERENCES examination(id),
                    FOREIGN KEY (examiner_id) REFERENCES all_users(id),
@@ -172,23 +132,20 @@ def exam_database():
                    FOREIGN KEY (slot_id) REFERENCES examination_slots(id)
                    )
                    """)
-    cursor.execute("DROP TABLE IF EXISTS evaluation_details")
-    cursor.execute("DROP TABLE IF EXISTS evaluation")
-    cursor.execute("""CREATE TABLE evaluation (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        booking_id INTEGER NOT NULL,
-        student_id INTEGER NOT NULL,
-        examiner_id INTEGER NOT NULL,
-        total_marks INTEGER NOT NULL,
-        remarks TEXT NOT NULL,
-        evaluation_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        status TEXT NOT NULL DEFAULT 'Passed'
-            CHECK (status IN ('Passed', 'Failed')),
-
-        FOREIGN KEY (student_id) REFERENCES all_users(id),
-        FOREIGN KEY (booking_id) REFERENCES booking_slots(booking_id),
-        FOREIGN KEY (examiner_id) REFERENCES all_users(id)
-    )
+    cursor.execute("""CREATE TABLE IF NOT EXISTS evaluation (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    booking_id INTEGER NOT NULL,
+                    student_id INTEGER NOT NULL,
+                    examiner_id INTEGER NOT NULL,
+                    total_marks INTEGER NOT NULL,
+                    remarks TEXT NOT NULL,
+                    evaluation_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    status TEXT NOT NULL DEFAULT 'Passed'
+                        CHECK (status IN ('Passed', 'Failed')),
+                    is_published INTEGER NOT NULL DEFAULT 0,
+                    FOREIGN KEY (student_id) REFERENCES all_users(id),
+                    FOREIGN KEY (booking_id) REFERENCES booking_slots(booking_id),
+                    FOREIGN KEY (examiner_id) REFERENCES all_users(id))
 """)
     cursor.execute("""CREATE TABLE IF NOT EXISTS examiner_profile(
                    id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -199,81 +156,47 @@ def exam_database():
                    )
                    """)
     
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS examination_examiner_assignments (
-            assignment_id INTEGER PRIMARY KEY AUTOINCREMENT,
-            examination_id INTEGER NOT NULL,
-            examiner_id INTEGER NOT NULL,
-            assigned_at TEXT DEFAULT CURRENT_TIMESTAMP,
-            status TEXT NOT NULL DEFAULT 'Assigned'
-                CHECK (status IN ('Assigned', 'Inactive')),
+    cursor.execute("""CREATE TABLE IF NOT EXISTS examination_examiner_assignments (
+                    assignment_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    examination_id INTEGER NOT NULL,
+                    examiner_id INTEGER NOT NULL,
+                    assigned_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                    status TEXT NOT NULL DEFAULT 'Assigned'
+                        CHECK (status IN ('Assigned', 'Inactive')),
 
-            FOREIGN KEY (examination_id)
-                REFERENCES examination(id),
+                    FOREIGN KEY (examination_id)
+                        REFERENCES examination(id),
 
-            FOREIGN KEY (examiner_id)
-                REFERENCES all_users(id),
+                    FOREIGN KEY (examiner_id)
+                        REFERENCES all_users(id),
 
-            UNIQUE (examination_id, examiner_id)
-        )
+                    UNIQUE (examination_id, examiner_id))
     """)
-    cursor.execute("""
-    CREATE TABLE evaluation_details (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        evaluation_id INTEGER NOT NULL,
-        rubric_id INTEGER NOT NULL,
-        marks_obtained REAL NOT NULL,
+    cursor.execute("""CREATE TABLE IF NOT EXISTS evaluation_details (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    evaluation_id INTEGER NOT NULL,
+                    rubric_id INTEGER NOT NULL,
+                    marks_obtained REAL NOT NULL,
 
-        FOREIGN KEY (evaluation_id) REFERENCES evaluation(id),
-        FOREIGN KEY (rubric_id) REFERENCES examination_rubirc(id),
+                    FOREIGN KEY (evaluation_id) REFERENCES evaluation(id),
+                    FOREIGN KEY (rubric_id) REFERENCES examination_rubirc(id),
 
-        UNIQUE (evaluation_id, rubric_id)
-    )
+                    UNIQUE (evaluation_id, rubric_id))
 """)
     cursor.execute("""
-        CREATE TABLE IF NOT EXISTS notifications (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            examiner_id INTEGER NOT NULL,
-            title TEXT NOT NULL,
-            message TEXT NOT NULL,
-            is_read INTEGER NOT NULL DEFAULT 0,
-            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-
-            FOREIGN KEY (examiner_id) REFERENCES all_users(id));
-        """)
-    notification_columns = conn.execute(
-    "PRAGMA table_info(notifications)"
-).fetchall()
-
-    existing_columns = [column["name"] for column in notification_columns]
-
-    if "student_id" not in existing_columns:
-        conn.execute("""
-        ALTER TABLE notifications
-        ADD COLUMN student_id INTEGER
-        REFERENCES all_users(id)
-    """)
-        conn.commit()
-        print("student_id column added to notifications")
-    else:
-        print("student_id column already exists")
+                    CREATE TABLE IF NOT EXISTS notifications (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    examiner_id INTEGER NOT NULL,
+                    student_id INTEGER REFERENCES all_users(id),
+                    title TEXT NOT NULL,
+                    message TEXT NOT NULL,
+                    is_read INTEGER NOT NULL DEFAULT 0,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (examiner_id) REFERENCES all_users(id));
+""")
 
     conn.commit()
-
-    # Verify assignment table
-    cursor.execute("""
-        SELECT name
-        FROM sqlite_master
-        WHERE type = 'table'
-        AND name = 'examination_examiner_assignments'
-    """)
-
-    result = cursor.fetchone()
-
-    print("Assignment table:", result)
-
     conn.close()
-
 
 if __name__ == "__main__":
     exam_database()
