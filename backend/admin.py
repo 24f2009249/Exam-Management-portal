@@ -17,6 +17,7 @@ def check_admin_login():
         return False
     return True
 
+
 @admin_Bp.get("/examiners")
 def view_all_examiners():
 
@@ -24,14 +25,26 @@ def view_all_examiners():
     try:
         if not check_admin_login():
             return jsonify({"error": "Admin login required"}), 401
+
         conn = get_dbconnection()
 
         examiners = conn.execute("""
-            SELECT id, full_name, email, role,
-                   is_active
-            FROM all_users
-            WHERE role = 'examiner'
-            ORDER BY id DESC
+            SELECT
+                u.id,
+                u.full_name,
+                u.email,
+                u.role,
+                u.is_active,
+
+                (
+                    SELECT COUNT(*)
+                    FROM examination_examiner_assignments a
+                    WHERE a.examiner_id = u.id
+                ) AS assigned_examinations
+
+            FROM all_users u
+            WHERE u.role = 'examiner'
+            ORDER BY u.id DESC
         """).fetchall()
 
         return jsonify({
@@ -45,6 +58,7 @@ def view_all_examiners():
     finally:
         if conn:
             conn.close()
+
 
 @admin_Bp.get("/examiners/pending")
 def view_pending_examiners():
@@ -146,56 +160,10 @@ def approve_examiner(examiner_id):
         if conn is not None:
             conn.close()
 
-# @admin_Bp.put('/approve/<int:examiner_id>')
-# def approve_examiner(examiner_id):
-#     try:
-#         conn = get_dbconnection()
-#         print("Database:", conn.execute(
-#         "PRAGMA database_list").fetchall())
-#         all_examiners = conn.execute("""
-#             SELECT id, full_name, role, is_active
-#             FROM all_users
-#             """).fetchall()
-
-#         print("Examiners in Flask database:")
-
-#         for examiner in all_examiners:
-#             print(dict(examiner))
-# #this above is temporary after getting it correct remove it 
-
-#         examiner = conn.execute("""SELECT * FROM all_users WHERE id=? AND role= 'examiner'""",
-#                                 (examiner_id,)).fetchone()
-#         if examiner is None:
-#             return jsonify({
-#                 "error":"examiner details not found"
-#             }),404
-        
-#         if examiner["is_active"] ==1:
-#             return jsonify({
-#                 "message":"Examiner is approved already"
-#             }),200
-#         conn.execute("UPDATE all_users SET is_active=1 WHERE id =? AND role= 'examiner' """,
-#                      (examiner_id,))
-#         conn.commit()
-#         return jsonify({
-#             "message":"Examiner approved successfully",
-#             "examiner_id":examiner_id,
-#             "is_active":1
-#         }),200
-#     except Exception as e:
-#         return jsonify({
-#             "error":str(e)
-#         }),500
-#     finally:
-#         if conn is not None:
-#             conn.close()
-#now we have to add the courses table routes so that admin can perform the following actions 
 
 @admin_Bp.get("/examiners/<int:examiner_id>")
 def view_single_examiner(examiner_id):
-
     conn = None
-
     try:
         if not check_admin_login():
             return jsonify({"error": "Admin login required"}), 401
@@ -225,7 +193,6 @@ def view_single_examiner(examiner_id):
 
 @admin_Bp.put("/examiners/reject_pending/<int:examiner_id>")
 def reject_examiner(examiner_id):
-
     conn = None
 
     try:
@@ -272,7 +239,6 @@ def reject_examiner(examiner_id):
 
 @admin_Bp.get("/examiners/search")
 def search_examiners():
-
     conn = None
 
     try:
@@ -315,7 +281,6 @@ def search_examiners():
 def deactivate_examiner(examiner_id):
 
     conn = None
-
     try:
         if not check_admin_login():
             return jsonify({"error": "Admin login required"}), 401
@@ -364,7 +329,6 @@ def admin_dashboard():
         }), 401
 
     conn = None
-
     try:
         conn = get_dbconnection()
 
@@ -409,7 +373,6 @@ def add_course():
 
     if not isinstance(data_request,dict):
         return jsonify({"error":"No data is present"}),400
-
     code = data_request.get("code")
     name = data_request.get("name")
     description = data_request.get("description")
@@ -445,10 +408,8 @@ def add_course():
 
 @admin_Bp.put('/courses/<int:course_id>')
 def edit_the_columns(course_id):
-
     if not check_admin_login():
         return jsonify({"error": "Admin login required"}), 401
-
     data = request.get_json(silent=True)
 
     if not isinstance(data, dict):
@@ -507,7 +468,6 @@ def edit_the_columns(course_id):
 
 @admin_Bp.get("/courses")
 def view_all_courses():
-
     conn = None
     if not check_admin_login():
             return jsonify({"error": "Admin login required"}), 401
@@ -535,9 +495,7 @@ def view_all_courses():
 
 @admin_Bp.get("/courses/<int:course_id>")
 def view_course_details(course_id):
-
     conn = None
-
     try:
         if not check_admin_login():
             return jsonify({"error": "Admin login required"}), 401
@@ -567,10 +525,8 @@ def view_course_details(course_id):
             conn.close()
 
 #now we have to write the api for delete the columns
-
 @admin_Bp.delete('/courses/<int:course_id>')
 def delete_course_data(course_id):
-
     if not check_admin_login():
         return jsonify({
             "error": "Admin login required"
@@ -674,7 +630,6 @@ def update_course_status(course_id):
 
     finally:
         conn.close()
-
 
 @admin_Bp.post('/examinations')
 def add_examinattion():
@@ -799,7 +754,6 @@ def edit_exam(examination_id):
 
 @admin_Bp.get("/examinations")
 def view_all_examinations():
-
     conn = None
 
     try:
@@ -846,13 +800,11 @@ def view_all_examinations():
 
 @admin_Bp.get("/examinations/<int:examination_id>")
 def view_examination_details(examination_id):
-
     conn = None
 
     try:
         if not check_admin_login():
             return jsonify({"error": "Admin login required"}), 401
-
         conn = get_dbconnection()
 
         examination = conn.execute("""
@@ -923,8 +875,6 @@ def delete_exam(examination_id):
 
 @admin_Bp.post('/examination_rubric')
 def add_exam_rubric():
-
-    #data = request.get_json()
     try:
         data = request.get_json(silent=True)
         if not isinstance(data,dict):
@@ -1057,9 +1007,7 @@ def view_all_rubrics():
 
 @admin_Bp.get("/rubrics/<int:rubric_id>")
 def view_rubric_details(rubric_id):
-
     conn = None
-
     try:
         if not check_admin_login():
             return jsonify({"error": "Admin login required"}), 401
@@ -1235,92 +1183,6 @@ def delete_exam_rubric(exam_rubric_id):
         if conn is not None:
             conn.close()
 
-# @admin_Bp.put("/examinaton_slots/<int:examination_slots_id>")
-# def update_slots(examination_slots_id):
-#     try:
-#         conn = get_dbconnection()
-#         data = request.get_json()
-
-#         if not isinstance(data,dict):
-#             return jsonify({"error":"No record found"}),404
-        
-#         exam_slots = conn.execute("SELECT * FROM examination_slots WHERE id =?",
-#                                   (examination_slots_id,)).fetchone()
-#         if exam_slots is None:
-#             return jsonify({
-#                 "error":"No slots is present please create new slot first"
-#             }),400
-#         slots_columns = [
-#         "examiner_id",
-#         "slot_date",
-#         "Start_time",
-#         "end_time",
-#         "max_capacity"
-# ]
-
-#         update_slot = {
-#             key:value
-#             for key,value in data.items()
-#             if key in slots_columns
-#         }
-#         if not update_slot:
-#             return jsonify({
-#                 "error":"please provide the correct feilds"
-#             }),400
-        
-#         new_examiner_id = update_slot.get(
-#             "examiner_id",exam_slots["examiner_id"]
-#         )
-
-#         examiner = conn.execute("""SELECT id FROM all_users WHERE id =? AND role='examiner' AND is_active=1 """,
-#                                 (new_examiner_id,)).fetchone()
-        
-#         if examiner is None:
-#             return jsonify({
-#                 "error":"No examiner is present please add the examiner first"
-#             }),404
-        
-#         new_slot_date = update_slot.get("slot_date",exam_slots["slot_date"])
-#         new_start_time = update_slot.get("Start_time",exam_slots["Start_time"])
-#         new_end_time = update_slot.get("end_time",exam_slots["end_time"])
-
-#         if new_start_time >= new_end_time:
-#             return jsonify({
-#                 "error":"End must be after the Start time"
-#             }),400
-#         check_slot_overlap = conn.execute("""SELECT id FROM examination_slots WHERE examiner_id=? AND slot_date=? AND id != ? AND status != 'Cancelled' AND Start_time <? AND end_time>?""",
-#                                           (new_examiner_id,new_slot_date,examination_slots_id,new_end_time,new_start_time)).fetchone()
-        
-#         if check_slot_overlap is not None:
-#             return jsonify({"error":"One Examiner is getting multiple slot at same time,Please check"}),409
-        
-#         if "max_capacity" in update_slot:
-#             new_max_capacity = update_slot["max_capacity"]
-#             if not isinstance(new_max_capacity,int) or new_max_capacity <=0:
-#                 return jsonify({
-#                     "error":"Capacity must be greater than 0"
-#                 }),400
-#         update_slots = update_column(conn,"examination_slots",update_slot,examination_slots_id)
-
-#         if update_slots == 0:
-#             return jsonify({
-#                 "error":"Solts was not able to update"
-#             }),400
-        
-#         return jsonify({
-#             "message":"Examination slots updated successfully"
-#         }),200
-#     except Exception as e:
-#         if conn is not None:
-#             conn.rollback()
-
-#         return jsonify({"error": str(e)}), 500
-
-#     finally:
-#         if conn is not None:
-#             conn.close()
-
-
 @admin_Bp.delete("/examination-slots/<int:examination_slots_id>")
 def delete_slot(examination_slots_id):
 
@@ -1415,8 +1277,7 @@ def view_all_slots():
         if 'conn' in locals():
             conn.close()
 
-
-# 6. View slots of a particular examination
+#View slots of a particular examination
 @admin_Bp.get("/slots/examination/<int:examination_id>")
 def view_examination_slots(examination_id):
     try:
@@ -1465,7 +1326,7 @@ def view_examination_slots(examination_id):
             conn.close()
 
 
-# 1. Open examiner slot creation period
+#Open examiner slot creation period
 @admin_Bp.put("/examinations/<int:examination_id>/open-slot-creation")
 def open_slot_creation(examination_id):
     try:
@@ -1506,8 +1367,7 @@ def open_slot_creation(examination_id):
         if 'conn' in locals():
             conn.close()
 
-
-# 2. Close examiner slot creation period
+#Close examiner slot creation period
 @admin_Bp.put("/examinations/<int:examination_id>/close-slot-creation")
 def close_slot_creation(examination_id):
     try:
@@ -1552,7 +1412,6 @@ def close_slot_creation(examination_id):
 @admin_Bp.put("/examinations/<int:examination_id>/reopen-slot-creation")
 def reopen_slot_creation(examination_id):
     conn = None
-
     try:
         if not check_admin_login():
             return jsonify({"error": "Admin login required"}), 401
@@ -1596,19 +1455,21 @@ def reopen_slot_creation(examination_id):
             conn.close()
 
 
-# 3. Open student booking period
+#Open student booking period
+
+# Open student booking period
 @admin_Bp.put("/examinations/<int:examination_id>/open-booking")
 def open_booking(examination_id):
+    conn = None
     try:
         if not check_admin_login():
             return jsonify({"error": "Admin login required"}), 401
 
         conn = get_dbconnection()
 
-        exam = conn.execute(
-            "SELECT * FROM examination WHERE id = ?",
-            (examination_id,)
-        ).fetchone()
+        exam = conn.execute("""
+            SELECT * FROM examination WHERE id = ?
+        """, (examination_id,)).fetchone()
 
         if not exam:
             return jsonify({"error": "Examination not found"}), 404
@@ -1630,27 +1491,57 @@ def open_booking(examination_id):
                 "error": "No examination slots have been created"
             }), 400
 
+        # Open student booking
         conn.execute("""
             UPDATE examination
             SET status = 'Booking Open'
             WHERE id = ?
         """, (examination_id,))
 
+        # Get all active students
+        students = conn.execute("""
+            SELECT id
+            FROM all_users
+            WHERE role = 'student'
+              AND is_active = 1
+        """).fetchall()
+
+        # Create booking-start notification for every student
+        title = "Examination Booking Started"
+        message = (
+            f"Student booking is now open for {exam['name']}. "
+            "Visit the examination page to book your slot."
+        )
+
+        for student in students:
+            conn.execute("""
+                INSERT INTO notifications
+                (examiner_id, student_id, title, message, is_read)
+                VALUES (?, ?, ?, ?, 0)
+            """, (
+                1,
+                student["id"],
+                title,
+                message
+            ))
+
         conn.commit()
 
         return jsonify({
-            "message": "Student booking period opened successfully"
+            "message": "Student booking period opened successfully",
+            "notifications_sent": len(students)
         }), 200
 
     except Exception as e:
+        if conn:
+            conn.rollback()
         return jsonify({"error": str(e)}), 500
 
     finally:
-        if 'conn' in locals():
+        if conn:
             conn.close()
 
-
-# 4. Close student booking period
+#Close student booking period
 @admin_Bp.put("/examinations/<int:examination_id>/close-booking")
 def close_booking(examination_id):
     try:
@@ -1793,8 +1684,6 @@ def view_bookings_by_examination(examination_id):
     finally:
         if conn:
             conn.close()
-
-
 
 @admin_Bp.get('/bookings/student/<int:student_id>')
 def view_bookings_by_student(student_id):
@@ -2173,6 +2062,7 @@ def reassign_examiner(booking_id):
     )
 
 
+
 @admin_Bp.put("/examinations/<int:examination_id>/publish-results")
 def publish_examination_results(examination_id):
 
@@ -2183,7 +2073,6 @@ def publish_examination_results(examination_id):
 
         conn = get_dbconnection()
 
-        # Check whether the examination exists
         examination = conn.execute("""
             SELECT id, name, status
             FROM examination
@@ -2193,7 +2082,6 @@ def publish_examination_results(examination_id):
         if examination is None:
             return jsonify({"error": "Examination not found"}), 404
 
-        # Only completed examinations can be published
         if examination["status"] != "Completed":
             return jsonify({
                 "error": "Complete the examination before publishing results"
@@ -2217,15 +2105,12 @@ def publish_examination_results(examination_id):
         submitted_evaluations = conn.execute("""
             SELECT COUNT(DISTINCT ev.booking_id)
             FROM evaluation ev
-            JOIN booking_slots b
-                ON ev.booking_id = b.booking_id
-            JOIN examination_slots s
-                ON b.slot_id = s.id
+            JOIN booking_slots b ON ev.booking_id = b.booking_id
+            JOIN examination_slots s ON b.slot_id = s.id
             WHERE s.examination_id = ?
             AND b.status = 'Booked'
         """, (examination_id,)).fetchone()[0]
 
-        # Ensure every booked student has an evaluation
         if submitted_evaluations != total_bookings:
             return jsonify({
                 "error": "Cannot publish results. Some evaluations are still pending",
@@ -2234,19 +2119,64 @@ def publish_examination_results(examination_id):
                 "pending_evaluations": total_bookings - submitted_evaluations
             }), 400
 
-        # Publish all evaluations for this examination
+        # Publish evaluations
         conn.execute("""
             UPDATE evaluation
             SET is_published = 1
             WHERE booking_id IN (
                 SELECT b.booking_id
                 FROM booking_slots b
-                JOIN examination_slots s
-                    ON b.slot_id = s.id
+                JOIN examination_slots s ON b.slot_id = s.id
                 WHERE s.examination_id = ?
                 AND b.status = 'Booked'
             )
         """, (examination_id,))
+
+        # Find students who booked this examination
+        students = conn.execute("""
+            SELECT DISTINCT b.student_id
+            FROM booking_slots b
+            JOIN examination_slots s ON b.slot_id = s.id
+            WHERE s.examination_id = ?
+              AND b.status = 'Booked'
+        """, (examination_id,)).fetchall()
+
+        title = "Examination Results Published"
+        message = (
+            f"Results for {examination['name']} have been published. "
+            "You can now view your examination results."
+        )
+
+        # Insert notification only if one does not already exist
+        notifications_created = 0
+
+        for student in students:
+            existing = conn.execute("""
+                SELECT id
+                FROM notifications
+                WHERE student_id = ?
+                  AND examiner_id = ?
+                  AND title = ?
+                  AND message = ?
+            """, (
+                student["student_id"],
+                1,
+                title,
+                message
+            )).fetchone()
+
+            if not existing:
+                conn.execute("""
+                    INSERT INTO notifications
+                    (examiner_id, student_id, title, message, is_read)
+                    VALUES (?, ?, ?, ?, 0)
+                """, (
+                    1,
+                    student["student_id"],
+                    title,
+                    message
+                ))
+                notifications_created += 1
 
         conn.commit()
 
@@ -2256,19 +2186,79 @@ def publish_examination_results(examination_id):
             "examination_name": examination["name"],
             "total_students": total_bookings,
             "published_evaluations": submitted_evaluations,
+            "notifications_sent": notifications_created,
             "is_published": True
         }), 200
 
     except Exception as e:
         if conn:
             conn.rollback()
-
         return jsonify({"error": str(e)}), 500
 
     finally:
         if conn:
             conn.close()
 
+@admin_Bp.put("/examinations/<int:examination_id>/complete")
+def complete_examination(examination_id):
+
+    conn = None
+
+    try:
+        if not check_admin_login():
+            return jsonify({"error": "Admin login required"}), 401
+
+        conn = get_dbconnection()
+
+        exam = conn.execute("""
+            SELECT id, status
+            FROM examination
+            WHERE id = ?
+        """, (examination_id,)).fetchone()
+
+        if not exam:
+            return jsonify({"error": "Examination not found"}), 404
+
+        if exam["status"] != "Closed":
+            return jsonify({
+                "error": "Only closed examinations can be completed"
+            }), 400
+
+        pending = conn.execute("""
+            SELECT COUNT(*) AS total
+            FROM booking_slots b
+            JOIN examination_slots s ON b.slot_id = s.id
+            LEFT JOIN evaluation e ON b.booking_id = e.booking_id
+            WHERE s.examination_id = ?
+            AND b.status = 'Booked'
+            AND e.id IS NULL
+        """, (examination_id,)).fetchone()
+
+        if pending["total"] > 0:
+            return jsonify({
+                "error": "All booked students must be evaluated before completing the examination"
+            }), 400
+
+        conn.execute("""
+            UPDATE examination
+            SET status = 'Completed'
+            WHERE id = ?
+        """, (examination_id,))
+
+        conn.commit()
+
+        return jsonify({
+            "message": "Examination completed successfully"
+        }), 200
+
+    except Exception as e:
+        if conn:
+            conn.rollback()
+        return jsonify({"error": str(e)}), 500
+
+    finally:
+        if conn:
+            conn.close()
 
 @admin_Bp.get("/results")
 def get_all_results():
@@ -2501,6 +2491,7 @@ def generate_monthly_report():
 
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
 @admin_Bp.get("/students/count")
 def total_students():
 
@@ -2529,7 +2520,6 @@ def total_students():
 
 @admin_Bp.get("/students/search")
 def search_students():
-
     try:
         if not check_admin_login():
             return jsonify({"error": "Admin login required"}), 401
@@ -2564,7 +2554,6 @@ def search_students():
         if 'conn' in locals():
             conn.close()
 
-
 @admin_Bp.get("/students")
 def list_of_all_students():
 
@@ -2594,13 +2583,9 @@ def list_of_all_students():
         if conn:
             conn.close()
 
-
 @admin_Bp.get("/students/<int:student_id>")
 def view_every_students(student_id):
-
-
     conn = None
-
     try:
         if not check_admin_login():
             return jsonify({"error": "Admin login required"}), 401
@@ -2771,8 +2756,6 @@ def view_examination_assignments():
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
-
-
 @admin_Bp.get("/notifications")
 def get_admin_notifications():
     conn = None
@@ -2805,7 +2788,6 @@ def get_admin_notifications():
 @admin_Bp.put("/notifications/<int:notification_id>/read")
 def mark_admin_notification_read(notification_id):
     conn = None
-
     try:
         if not check_admin_login():
             return jsonify({"error": "Admin login required"}), 401
@@ -2835,8 +2817,6 @@ def mark_admin_notification_read(notification_id):
     finally:
         if conn:
             conn.close()
-
-
 
 @admin_Bp.get("/reports/monthly/status/<task_id>")
 def monthly_report_status(task_id):
